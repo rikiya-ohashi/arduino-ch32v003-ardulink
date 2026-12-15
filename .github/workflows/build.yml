@@ -49,7 +49,7 @@ jobs:
 
   minichlink-macos:
     name: minichlink (macos-universal)
-    runs-on: macos-14
+    runs-on: macos-latest   # arm64 ランナー。ユニバーサルバイナリ (arm64 + x86_64) を作る
     steps:
       - uses: actions/checkout@v4
       - name: Build minichlink (arm64 + x86_64, static libusb)
