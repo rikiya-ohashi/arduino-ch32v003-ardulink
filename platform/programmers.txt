@@ -1,0 +1,28 @@
+# =============================================================================
+#  Programmers
+#
+#  ardulink            : 「書き込み装置を使って書き込む」用。通常の書き込みと同じ動作。
+#                        この状態で「ブートローダを書き込む」= CH32V003 のチップ全消去。
+#
+#  ardulink_fw_*       : Uno / Nano に Ardulink ファームウェアを書き込むための疑似プログラマ。
+#                        選択して「ブートローダを書き込む」を実行すると、
+#                        選択中のシリアルポート (Uno / Nano) へ avrdude でファームを書き込む。
+#                        (Uno / Nano のブートローダ経由で書くので、元に戻すのも通常の書き込みで可能)
+# =============================================================================
+
+ardulink.name=Ardulink (Arduino Uno / Nano as SWIO programmer)
+ardulink.protocol=ardulink
+ardulink.program.tool=minichlink
+ardulink.program.tool.default=minichlink
+
+ardulink_fw_uno.name=Ardulink firmware installer: Uno R3 / Nano (115200 baud bootloader)
+ardulink_fw_uno.protocol=arduino
+ardulink_fw_uno.bootloader.tool=ardulink_fw
+ardulink_fw_uno.bootloader.tool.default=ardulink_fw
+ardulink_fw_uno.ardulink.fw.speed=115200
+
+ardulink_fw_nano_old.name=Ardulink firmware installer: Nano old bootloader (57600 baud)
+ardulink_fw_nano_old.protocol=arduino
+ardulink_fw_nano_old.bootloader.tool=ardulink_fw
+ardulink_fw_nano_old.bootloader.tool.default=ardulink_fw
+ardulink_fw_nano_old.ardulink.fw.speed=57600

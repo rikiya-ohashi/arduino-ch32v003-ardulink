@@ -1,0 +1,229 @@
+# ビルド・テスト・リリース
+#
+#   push / pull_request : minichlink と Ardulink ファームをビルド → パッケージ化 →
+#                         ローカル HTTP サーバのインデックスから arduino-cli でボードマネージャ
+#                         インストールを再現 → 全サンプルをコンパイル
+#   tag v*              : 上記 + GitHub Release 作成 + gh-pages の
+#                         package_ardulink-ch32_index.json を更新
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  minichlink-linux:
+    name: minichlink (${{ matrix.tag }})
+    runs-on: ${{ matrix.runner }}
+    # aarch64 ランナーが使えない環境 (private リポジトリ等) でも全体は止めない
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, tag: x86_64-linux-gnu, optional: false }
+          - { runner: ubuntu-22.04-arm, tag: aarch64-linux-gnu, optional: true }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libusb-1.0-0-dev libudev-dev file
+      - name: Build minichlink
+        run: bash scripts/build_minichlink.sh linux build/out/minichlink
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minichlink-${{ matrix.tag }}
+          path: build/out/minichlink/
+          if-no-files-found: error
+
+  minichlink-macos:
+    name: minichlink (macos-universal)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build minichlink (arm64 + x86_64, static libusb)
+        run: bash scripts/build_minichlink.sh macos build/out/minichlink
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minichlink-macos-universal
+          path: build/out/minichlink/
+          if-no-files-found: error
+
+  minichlink-windows:
+    name: minichlink (windows-x64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect prebuilt minichlink.exe from ch32fun
+        run: bash scripts/build_minichlink.sh windows build/out/minichlink
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minichlink-windows-x64
+          path: build/out/minichlink/
+          if-no-files-found: error
+
+  ardulink-firmware:
+    name: Ardulink firmware (ATmega328P)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install avr-gcc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-avr avr-libc binutils-avr
+      - name: Build
+        run: bash scripts/build_ardulink_fw.sh build/out/ardulink
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ardulink-firmware
+          path: build/out/ardulink/
+          if-no-files-found: error
+
+  package:
+    name: Package & test install
+    needs: [minichlink-linux, minichlink-macos, minichlink-windows, ardulink-firmware]
+    # 必須の成果物が欠けていれば package.py / gen_index.py がエラーにする
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    env:
+      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: http://127.0.0.1:8000/package_ardulink-ch32_index.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          path: build/artifacts
+
+      - name: Determine version
+        id: ver
+        run: echo "version=$(python3 scripts/version.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch ch32fun runtime
+        run: bash scripts/fetch_ch32fun.sh
+
+      - name: Add Ardulink firmware
+        run: cp build/artifacts/ardulink-firmware/* platform/firmware/ardulink/
+
+      - name: Package platform and tools
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          python3 scripts/package.py platform --version "$VERSION" --out dist
+          for d in build/artifacts/minichlink-*/; do
+            tag="$(basename "$d")"
+            tag="${tag#minichlink-}"
+            python3 scripts/package.py tool --tag "$tag" --src "$d" --out dist
+          done
+          ls -l dist
+
+      - name: Generate test index (served from 127.0.0.1)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          mkdir -p build/serve
+          cp dist/* build/serve/
+          python3 scripts/gen_index.py --version "$VERSION" --dist dist \
+            --base-url http://127.0.0.1:8000/ --repo "$GITHUB_REPOSITORY" \
+            --output build/serve/package_ardulink-ch32_index.json
+          cat build/serve/package_ardulink-ch32_index.json
+
+      - name: Start local HTTP server
+        run: |
+          nohup python3 -m http.server 8000 --bind 127.0.0.1 --directory build/serve > build/http.log 2>&1 &
+          for i in $(seq 1 20); do
+            curl -fsS -o /dev/null http://127.0.0.1:8000/package_ardulink-ch32_index.json && exit 0
+            sleep 0.5
+          done
+          echo "HTTP server did not start" >&2
+          exit 1
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Install platform through the Boards Manager index
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install ardulink-ch32:ch32v003
+          arduino-cli core list
+          arduino-cli board listall ardulink-ch32
+
+      - name: Compile all examples
+        run: bash scripts/compile_examples.sh
+
+      - name: Show upload / burn-bootloader command lines (dry run)
+        continue-on-error: true
+        run: |
+          sketch=platform/libraries/CH32V003_Basics/examples/Blink
+          arduino-cli compile --fqbn ardulink-ch32:ch32v003:ch32v003f4 --output-dir build/blink "$sketch"
+          arduino-cli upload -v --dry-run --fqbn ardulink-ch32:ch32v003:ch32v003f4 \
+            -p /dev/ttyACM0 --input-dir build/blink "$sketch"
+          arduino-cli burn-bootloader -v --dry-run --fqbn ardulink-ch32:ch32v003:ch32v003f4 \
+            -P ardulink_fw_uno -p /dev/ttyACM0
+          arduino-cli burn-bootloader -v --dry-run --fqbn ardulink-ch32:ch32v003:ch32v003f4 \
+            -P ardulink -p /dev/ttyACM0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish release & package index
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.package.outputs.version }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Create GitHub release
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" --generate-notes --verify-tag
+
+      - name: Update package index on gh-pages
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$remote" gh-pages > /dev/null; then
+            git clone --depth 1 --branch gh-pages "$remote" pages
+          else
+            mkdir pages
+            git -C pages init -q -b gh-pages
+            git -C pages remote add origin "$remote"
+          fi
+          python3 scripts/gen_index.py --version "$VERSION" --dist dist \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/" \
+            --repo "$GITHUB_REPOSITORY" \
+            --existing pages/package_ardulink-ch32_index.json \
+            --output pages/package_ardulink-ch32_index.json
+          touch pages/.nojekyll
+          git -C pages add -A
+          git -C pages commit -m "Update package index for ${TAG}"
+          git -C pages push origin gh-pages
+          echo "Index: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/package_ardulink-ch32_index.json"

@@ -1,0 +1,20 @@
+# ビルド成果物
+/build/
+/dist/
+
+# CI / scripts/fetch_ch32fun.sh で取得するもの
+/platform/cores/ch32v003/ch32fun/
+/platform/firmware/ardulink/*.hex
+/platform/firmware/ardulink/LICENSE.ardulink
+/platform/firmware/ardulink/VERSION.txt
+
+# ローカル設定
+/platform/platform.local.txt
+
+# OS / エディタ
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+__pycache__/
+*.pyc

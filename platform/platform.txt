@@ -1,0 +1,141 @@
+# =============================================================================
+#  CH32V003 Arduino platform  -  Ardulink edition
+#
+#  Arduino Uno R3 / Nano を SWIO ライター (Ardulink) として使い、
+#  WCH-Link なしで CH32V003 にワンクリック書き込みするためのプラットフォーム。
+#
+#  仕様     : https://arduino.github.io/arduino-cli/latest/platform-specification/
+#  コンパイラ: xPack riscv-none-elf-gcc            (tool: riscv-none-elf-gcc)
+#  ランタイム: ch32fun  (cores/ch32v003/ch32fun)   (https://github.com/cnlohr/ch32fun)
+#  書き込み  : minichlink -C ardulink -c <PORT>    (tool: minichlink)
+#  Ardulink ファーム書き込み: avrdude               (tool: arduino:avrdude)
+# =============================================================================
+
+name=CH32V003 (Ardulink)
+version=0.1.0
+
+# -----------------------------------------------------------------------------
+# Toolchain
+# -----------------------------------------------------------------------------
+compiler.path={runtime.tools.riscv-none-elf-gcc.path}/bin/
+compiler.prefix=riscv-none-elf-
+compiler.c.cmd={compiler.prefix}gcc
+compiler.cpp.cmd={compiler.prefix}g++
+compiler.S.cmd={compiler.prefix}gcc
+compiler.c.elf.cmd={compiler.prefix}gcc
+compiler.ar.cmd={compiler.prefix}ar
+compiler.objcopy.cmd={compiler.prefix}objcopy
+compiler.size.cmd={compiler.prefix}size
+
+compiler.warning_flags=-w
+compiler.warning_flags.none=-w
+compiler.warning_flags.default=
+compiler.warning_flags.more=-Wall
+compiler.warning_flags.all=-Wall -Wextra
+
+# boards.txt 側で上書きされる既定値
+build.march=rv32ec
+build.mabi=ilp32e
+build.f_cpu=48000000
+build.optimization_flags=-Os
+build.clock_flags=
+build.mcu_defines=-DCH32V003=1
+build.extra_flags=
+
+# ch32fun.mk と同じ基本フラグ (rv32ec / ilp32e は xPack 14.2.0-3 以降の multilib に含まれる)
+compiler.arch_flags=-march={build.march} -mabi={build.mabi}
+compiler.common_flags={compiler.arch_flags} --specs=nano.specs -g -ffunction-sections -fdata-sections -fno-common -fmessage-length=0 -msmall-data-limit=8 -fno-tree-loop-distribute-patterns -MMD
+compiler.defines=-DF_CPU={build.f_cpu}L -DARDUINO={runtime.ide.version} -DARDUINO_{build.board} -DARDUINO_ARCH_{build.arch} {build.mcu_defines} {build.clock_flags} {build.extra_flags}
+compiler.includes="-I{build.core.path}/ch32fun"
+
+# Windows の MAX_PATH (260 文字) 対策:
+#   g++ は libstdc++ の multilib ヘッダ (bits/c++config.h) を
+#   "<tool>/bin/../lib/gcc/riscv-none-elf/14.2.0/../../../../riscv-none-elf/include/c++/14.2.0/riscv-none-elf/rv32ec/ilp32e/..."
+#   という正規化されていない長いパスで開くため、ユーザー名が長いと 260 文字を超えて見つからなくなる。
+#   同じディレクトリを短いパスで先に検索させる。コンパイラのバージョンを変えたら 14.2.0 も変えること。
+compiler.cpp.multilib_include="-isystem{runtime.tools.riscv-none-elf-gcc.path}/riscv-none-elf/include/c++/14.2.0/riscv-none-elf/{build.march}/{build.mabi}"
+
+compiler.c.flags=-c {compiler.common_flags} {build.optimization_flags} {compiler.warning_flags} -std=gnu11
+compiler.cpp.flags=-c {compiler.common_flags} {build.optimization_flags} {compiler.warning_flags} -std=gnu++17 {compiler.cpp.multilib_include} -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit
+compiler.S.flags=-c {compiler.common_flags} -x assembler-with-cpp
+compiler.ar.flags=rcs
+
+# スタートアップは ch32fun.c (handle_reset / InterruptVector) が担当するので crt0 は使わない
+compiler.c.elf.flags={compiler.arch_flags} --specs=nano.specs --specs=nosys.specs -nostartfiles -Wl,--gc-sections -Wl,--no-warn-rwx-segments -Wl,-u,InterruptVector -Wl,-u,main
+
+# platform.local.txt から追加フラグを入れたいとき用
+compiler.c.extra_flags=
+compiler.cpp.extra_flags=
+compiler.S.extra_flags=
+compiler.ar.extra_flags=
+compiler.c.elf.extra_flags=
+compiler.libraries.ldflags=
+
+# -----------------------------------------------------------------------------
+# Build recipes
+# -----------------------------------------------------------------------------
+recipe.c.o.pattern="{compiler.path}{compiler.c.cmd}" {compiler.c.flags} {compiler.defines} {compiler.c.extra_flags} {includes} {compiler.includes} "{source_file}" -o "{object_file}"
+recipe.cpp.o.pattern="{compiler.path}{compiler.cpp.cmd}" {compiler.cpp.flags} {compiler.defines} {compiler.cpp.extra_flags} {includes} {compiler.includes} "{source_file}" -o "{object_file}"
+recipe.S.o.pattern="{compiler.path}{compiler.S.cmd}" {compiler.S.flags} {compiler.defines} {compiler.S.extra_flags} {includes} {compiler.includes} "{source_file}" -o "{object_file}"
+recipe.ar.pattern="{compiler.path}{compiler.ar.cmd}" {compiler.ar.flags} {compiler.ar.extra_flags} "{archive_file_path}" "{object_file}"
+
+# ch32fun.ld を ch32fun.mk と同じ定義でプリプロセスしてリンカスクリプトを生成する
+recipe.hooks.linking.prelink.1.pattern="{compiler.path}{compiler.c.cmd}" -E -P -x c -DTARGET_MCU=CH32V003 -DMCU_PACKAGE=1 -DTARGET_MCU_LD=0 -DTARGET_MCU_MEMORY_SPLIT= "{build.core.path}/ch32fun/ch32fun.ld" -o "{build.path}/ch32v003.ld"
+
+recipe.c.combine.pattern="{compiler.path}{compiler.c.elf.cmd}" {compiler.c.elf.flags} {build.optimization_flags} {compiler.c.elf.extra_flags} "-T{build.path}/ch32v003.ld" "-Wl,-Map,{build.path}/{build.project_name}.map" -o "{build.path}/{build.project_name}.elf" -Wl,--start-group {object_files} "{archive_file_path}" {compiler.libraries.ldflags} -lc -lm -lgcc -Wl,--end-group
+
+recipe.objcopy.bin.pattern="{compiler.path}{compiler.objcopy.cmd}" -O binary "{build.path}/{build.project_name}.elf" "{build.path}/{build.project_name}.bin"
+recipe.objcopy.hex.pattern="{compiler.path}{compiler.objcopy.cmd}" -O ihex "{build.path}/{build.project_name}.elf" "{build.path}/{build.project_name}.hex"
+
+# 「コンパイル済みバイナリをエクスポート」
+recipe.output.tmp_file={build.project_name}.bin
+recipe.output.save_file={build.project_name}.{build.variant}.bin
+
+# サイズ表示 (セクション名は ch32fun.ld に合わせている)
+recipe.size.pattern="{compiler.path}{compiler.size.cmd}" -A "{build.path}/{build.project_name}.elf"
+recipe.size.regex=^(?:\.init|\.text|\.fini|\.preinit_array|\.init_array|\.fini_array|\.ctors|\.dtors|\.dlalign|\.data)\s+([0-9]+).*
+recipe.size.regex.data=^(?:\.data|\.bss)\s+([0-9]+).*
+
+# -----------------------------------------------------------------------------
+# Upload: minichlink + Ardulink (Arduino Uno / Nano)
+#   書き込み          : -w <bin> flash -b   (書き込み後にリブート)
+#   ブートローダ書込み: Ardulink プログラマ選択時は「チップ全消去」として動作
+# -----------------------------------------------------------------------------
+tools.minichlink.path={runtime.tools.minichlink.path}
+tools.minichlink.cmd=minichlink
+tools.minichlink.cmd.windows=minichlink.exe
+tools.minichlink.ardulink_args=-C ardulink -c "{serial.port}"
+
+tools.minichlink.upload.params.verbose=
+tools.minichlink.upload.params.quiet=
+tools.minichlink.upload.pattern="{path}/{cmd}" {ardulink_args} -w "{build.path}/{build.project_name}.bin" flash -b
+
+tools.minichlink.program.params.verbose=
+tools.minichlink.program.params.quiet=
+tools.minichlink.program.pattern="{path}/{cmd}" {ardulink_args} -w "{build.path}/{build.project_name}.bin" flash -b
+
+tools.minichlink.erase.params.verbose=
+tools.minichlink.erase.params.quiet=
+tools.minichlink.erase.pattern="{path}/{cmd}" {ardulink_args} -E
+
+tools.minichlink.bootloader.params.verbose=
+tools.minichlink.bootloader.params.quiet=
+tools.minichlink.bootloader.pattern="{path}/{cmd}" {ardulink_args} -b
+
+# -----------------------------------------------------------------------------
+# Ardulink ファームウェアを Uno / Nano に書き込む (ツール > ブートローダを書き込む)
+#   programmers.txt の "Ardulink firmware installer" を選んだときだけ使われる。
+#   Uno/Nano 側のブートローダ経由で書くので、ブートローダ自体は消えない。
+# -----------------------------------------------------------------------------
+tools.ardulink_fw.path={runtime.tools.avrdude-6.3.0-arduino17.path}
+tools.ardulink_fw.cmd.path={path}/bin/avrdude
+tools.ardulink_fw.config.path={path}/etc/avrdude.conf
+tools.ardulink_fw.hex.path={runtime.platform.path}/firmware/ardulink/ardulink_atmega328p.hex
+
+tools.ardulink_fw.erase.params.verbose=-v
+tools.ardulink_fw.erase.params.quiet=-q -q
+tools.ardulink_fw.erase.pattern="{cmd.path}" "-C{config.path}" {erase.verbose} -patmega328p -carduino "-P{serial.port}" -b{ardulink.fw.speed} -D "-Uflash:w:{hex.path}:i"
+
+tools.ardulink_fw.bootloader.params.verbose=-v
+tools.ardulink_fw.bootloader.params.quiet=-q -q
+tools.ardulink_fw.bootloader.pattern="{cmd.path}" "-C{config.path}" {bootloader.verbose} -patmega328p -carduino "-P{serial.port}" -b{ardulink.fw.speed} "-Uflash:v:{hex.path}:i"

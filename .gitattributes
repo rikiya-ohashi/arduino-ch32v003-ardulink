@@ -1,0 +1,6 @@
+# シェルスクリプトや platform.txt が CRLF になると Linux / macOS で動かないので LF に固定
+* text=auto eol=lf
+*.hex  binary
+*.bin  binary
+*.png  binary
+*.jpg  binary

@@ -1,0 +1,95 @@
+# =============================================================================
+#  CH32V003 boards  (Ardulink edition)
+#
+#  共通:
+#    Flash 16 KB / SRAM 2 KB, RV32EC (QingKe V2A), 内部 RC 24 MHz
+#    書き込み = Ardulink (Arduino Uno / Nano) 経由の minichlink
+#    ポート   = Ardulink を書き込んだ Uno / Nano のシリアルポートを選択
+# =============================================================================
+
+menu.clock=Clock
+menu.opt=Optimize
+
+##############################################################################
+# CH32V003F4  (F4P6: TSSOP20 / F4U6: QFN20)
+##############################################################################
+ch32v003f4.name=CH32V003F4 (TSSOP20 / QFN20)
+
+ch32v003f4.build.core=ch32v003
+ch32v003f4.build.variant=ch32v003f4
+ch32v003f4.build.board=CH32V003F4
+ch32v003f4.build.march=rv32ec
+ch32v003f4.build.mabi=ilp32e
+ch32v003f4.build.mcu_defines=-DCH32V003=1
+ch32v003f4.build.extra_flags=
+
+ch32v003f4.upload.tool=minichlink
+ch32v003f4.upload.tool.default=minichlink
+ch32v003f4.upload.protocol=ardulink
+ch32v003f4.upload.maximum_size=16384
+ch32v003f4.upload.maximum_data_size=2048
+ch32v003f4.upload.use_1200bps_touch=false
+ch32v003f4.upload.wait_for_upload_port=false
+
+ch32v003f4.program.tool=minichlink
+ch32v003f4.program.tool.default=minichlink
+ch32v003f4.bootloader.tool=minichlink
+ch32v003f4.bootloader.tool.default=minichlink
+
+ch32v003f4.menu.clock.48hsi=48 MHz (internal HSI + PLL)
+ch32v003f4.menu.clock.48hsi.build.f_cpu=48000000
+ch32v003f4.menu.clock.48hsi.build.clock_flags=-DFUNCONF_USE_HSI=1 -DFUNCONF_USE_HSE=0 -DFUNCONF_USE_PLL=1 -DFUNCONF_SYSTEM_CORE_CLOCK=48000000
+ch32v003f4.menu.clock.24hsi=24 MHz (internal HSI, no PLL)
+ch32v003f4.menu.clock.24hsi.build.f_cpu=24000000
+ch32v003f4.menu.clock.24hsi.build.clock_flags=-DFUNCONF_USE_HSI=1 -DFUNCONF_USE_HSE=0 -DFUNCONF_USE_PLL=0 -DFUNCONF_SYSTEM_CORE_CLOCK=24000000
+ch32v003f4.menu.clock.48hse=48 MHz (external 24 MHz crystal on PA1/PA2 + PLL)
+ch32v003f4.menu.clock.48hse.build.f_cpu=48000000
+ch32v003f4.menu.clock.48hse.build.clock_flags=-DFUNCONF_USE_HSI=0 -DFUNCONF_USE_HSE=1 -DFUNCONF_USE_PLL=1 -DFUNCONF_SYSTEM_CORE_CLOCK=48000000
+
+ch32v003f4.menu.opt.os=Smallest (-Os, default)
+ch32v003f4.menu.opt.os.build.optimization_flags=-Os
+ch32v003f4.menu.opt.o2=Fast (-O2)
+ch32v003f4.menu.opt.o2.build.optimization_flags=-O2
+ch32v003f4.menu.opt.og=Debug (-Og)
+ch32v003f4.menu.opt.og.build.optimization_flags=-Og
+
+##############################################################################
+# CH32V003J4M6  (SOP8)
+#   ピン 8 は PD1(SWIO)/PD4/PD5、ピン 1 は PD6/PA1 が内部で共用されている点に注意
+##############################################################################
+ch32v003j4.name=CH32V003J4M6 (SOP8)
+
+ch32v003j4.build.core=ch32v003
+ch32v003j4.build.variant=ch32v003j4
+ch32v003j4.build.board=CH32V003J4
+ch32v003j4.build.march=rv32ec
+ch32v003j4.build.mabi=ilp32e
+ch32v003j4.build.mcu_defines=-DCH32V003=1
+ch32v003j4.build.extra_flags=
+
+ch32v003j4.upload.tool=minichlink
+ch32v003j4.upload.tool.default=minichlink
+ch32v003j4.upload.protocol=ardulink
+ch32v003j4.upload.maximum_size=16384
+ch32v003j4.upload.maximum_data_size=2048
+ch32v003j4.upload.use_1200bps_touch=false
+ch32v003j4.upload.wait_for_upload_port=false
+
+ch32v003j4.program.tool=minichlink
+ch32v003j4.program.tool.default=minichlink
+ch32v003j4.bootloader.tool=minichlink
+ch32v003j4.bootloader.tool.default=minichlink
+
+ch32v003j4.menu.clock.48hsi=48 MHz (internal HSI + PLL)
+ch32v003j4.menu.clock.48hsi.build.f_cpu=48000000
+ch32v003j4.menu.clock.48hsi.build.clock_flags=-DFUNCONF_USE_HSI=1 -DFUNCONF_USE_HSE=0 -DFUNCONF_USE_PLL=1 -DFUNCONF_SYSTEM_CORE_CLOCK=48000000
+ch32v003j4.menu.clock.24hsi=24 MHz (internal HSI, no PLL)
+ch32v003j4.menu.clock.24hsi.build.f_cpu=24000000
+ch32v003j4.menu.clock.24hsi.build.clock_flags=-DFUNCONF_USE_HSI=1 -DFUNCONF_USE_HSE=0 -DFUNCONF_USE_PLL=0 -DFUNCONF_SYSTEM_CORE_CLOCK=24000000
+
+ch32v003j4.menu.opt.os=Smallest (-Os, default)
+ch32v003j4.menu.opt.os.build.optimization_flags=-Os
+ch32v003j4.menu.opt.o2=Fast (-O2)
+ch32v003j4.menu.opt.o2.build.optimization_flags=-O2
+ch32v003j4.menu.opt.og=Debug (-Og)
+ch32v003j4.menu.opt.og.build.optimization_flags=-Og
