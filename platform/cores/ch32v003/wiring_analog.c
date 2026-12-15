@@ -1,6 +1,8 @@
 /*
- * wiring_analog.c - analogRead() (ADC1, 10bit) / analogWrite() (TIM1/TIM2 PWM)
+ * wiring_analog.c - analogRead() (ADC1) / analogWrite() (TIM1/TIM2 PWM)
  *
+ * ADC 分解能 : CH32V003 = 10bit, CH32V006 = 12bit。analogRead() の既定は
+ *              Arduino 互換の 10bit で、analogReadResolution(12) で 12bit 値を返す。
  * ADC チャネル:  A0=PA2 A1=PA1 A2=PC4 A3=PD2 A4=PD3 A5=PD5 A6=PD6 A7=PD4
  * PWM ピン   :  TIM1: PD2(CH1) PA1(CH2) PC3(CH3) PC4(CH4)
  *               TIM2: PD4(CH1) PD3(CH2) PC0(CH3) PD7(CH4, 既定では NRST)
@@ -29,7 +31,7 @@ static int adc_channel_for(uint8_t pin)
 
 void analogReference(uint8_t mode)
 {
-    (void)mode; /* CH32V003 の基準電圧は VDD 固定 */
+    (void)mode; /* 基準電圧は VDD 固定 */
 }
 
 void analogReadResolution(int bits)
@@ -53,9 +55,9 @@ int analogRead(uint8_t pin)
         s_adc_ready = 1;
     }
 
-    uint32_t v = (uint32_t)funAnalogRead(ch) & 0x3FFu;
-    if (s_read_res > 10) v <<= (s_read_res - 10);
-    else if (s_read_res < 10) v >>= (10 - s_read_res);
+    uint32_t v = (uint32_t)funAnalogRead(ch) & ((1UL << CH32_ADC_BITS) - 1UL);
+    if (s_read_res > CH32_ADC_BITS) v <<= (s_read_res - CH32_ADC_BITS);
+    else if (s_read_res < CH32_ADC_BITS) v >>= (CH32_ADC_BITS - s_read_res);
     return (int)v;
 }
 
@@ -79,9 +81,9 @@ static uint8_t s_write_res = 8;
 static uint32_t s_pwm_freq = 1000;
 static uint8_t s_tim_ready; /* bit0: TIM1, bit1: TIM2 */
 
-static TIM_TypeDef *tim_of(uint8_t t)
+static ch32_tim_t *tim_of(uint8_t t)
 {
-    return (t == 1) ? TIM1 : TIM2;
+    return (t == 1) ? CH32_TIM1 : CH32_TIM2;
 }
 
 static uint16_t pwm_prescaler(void)
@@ -94,7 +96,7 @@ static uint16_t pwm_prescaler(void)
 
 static void pwm_timer_setup(uint8_t t)
 {
-    TIM_TypeDef *tim = tim_of(t);
+    ch32_tim_t *tim = tim_of(t);
 
     if (t == 1) {
         RCC->APB2PCENR |= CH32_RCC_APB2_TIM1;
@@ -102,8 +104,7 @@ static void pwm_timer_setup(uint8_t t)
         RCC->APB2PRSTR &= ~CH32_RCC_APB2_TIM1;
     } else {
         RCC->APB1PCENR |= CH32_RCC_APB1_TIM2;
-        RCC->APB1PRSTR |= CH32_RCC_APB1_TIM2;
-        RCC->APB1PRSTR &= ~CH32_RCC_APB1_TIM2;
+        ch32_rcc_apb1_reset(CH32_RCC_APB1_TIM2);
     }
 
     tim->PSC = pwm_prescaler();
@@ -128,7 +129,7 @@ void analogWriteFrequency(uint32_t freq)
     s_pwm_freq = freq;
     for (uint8_t t = 1; t <= 2; t++) {
         if (s_tim_ready & (1u << (t - 1))) {
-            TIM_TypeDef *tim = tim_of(t);
+            ch32_tim_t *tim = tim_of(t);
             tim->PSC = pwm_prescaler();
             tim->SWEVGR = 0x0001;
         }
@@ -157,7 +158,7 @@ void analogWrite(uint8_t pin, int val)
     }
 
     if (!(s_tim_ready & (1u << (m->tim - 1)))) pwm_timer_setup(m->tim);
-    TIM_TypeDef *tim = tim_of(m->tim);
+    ch32_tim_t *tim = tim_of(m->tim);
 
     /* val=max → CVR=PWM_TOP(>ATRLR) で常時 HIGH, val=0 → 常時 LOW */
     uint32_t cvr = ((uint32_t)val * PWM_TOP + maxval / 2) / maxval;

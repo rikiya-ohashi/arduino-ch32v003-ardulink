@@ -14,7 +14,39 @@ extern "C" {
 /* 割り込みハンドラ修飾子 (FUNCONF_ENABLE_HPE=0 → 標準 GCC の interrupt 属性) */
 #define CH32_ISR __attribute__((interrupt))
 
-/* RCC enable bits (CH32V003 Reference Manual) */
+/* ---------------------------------------------------------------------------
+ * CH32V003 と CH32V006 (ch32fun では CH32V00x) の差分
+ *   - V00x のヘッダ (ch32x00xhw.h) は TIM1 = ADTM_TypeDef, TIM2 = GPTM_TypeDef と
+ *     別の型だが、このコアが使うレジスタ (CTLR1, SWEVGR, CHCTLRx, CCER, PSC, ATRLR,
+ *     CHxCVR, TIM1 の BDTR) のオフセットは同じなので ADTM_TypeDef として扱う。
+ *     V00x の TIM2 には MOE ビットが無い (同じ位置は DTCR)。BDTR は TIM1 にだけ書く。
+ *   - APB1 リセットレジスタの名前が APB1PRSTR → PB1PRSTR。
+ *   - ADC は V003 = 10bit, V00x = 12bit。
+ *   - 既定 (リマップ 0) のピン割り当て、RCC のビット位置、割り込み番号は同じ。
+ * ------------------------------------------------------------------------- */
+#if defined(CH32V00x)
+typedef ADTM_TypeDef ch32_tim_t;
+#define CH32_TIM1 ((ch32_tim_t *)TIM1)
+#define CH32_TIM2 ((ch32_tim_t *)TIM2)
+#define CH32_ADC_BITS 12
+static inline void ch32_rcc_apb1_reset(uint32_t mask)
+{
+    RCC->PB1PRSTR |= mask;
+    RCC->PB1PRSTR &= ~mask;
+}
+#else
+typedef TIM_TypeDef ch32_tim_t;
+#define CH32_TIM1 TIM1
+#define CH32_TIM2 TIM2
+#define CH32_ADC_BITS 10
+static inline void ch32_rcc_apb1_reset(uint32_t mask)
+{
+    RCC->APB1PRSTR |= mask;
+    RCC->APB1PRSTR &= ~mask;
+}
+#endif
+
+/* RCC enable bits (CH32V003 / CH32V00x Reference Manual: 両者で同じ位置) */
 #define CH32_RCC_APB2_AFIO    (1UL << 0)
 #define CH32_RCC_APB2_GPIOA   (1UL << 2)
 #define CH32_RCC_APB2_GPIOC   (1UL << 4)

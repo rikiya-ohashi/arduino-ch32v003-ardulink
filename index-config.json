@@ -11,7 +11,7 @@
     }
   },
   "platform": {
-    "name": "CH32V003 (Ardulink)",
+    "name": "CH32V003 / CH32V006 (Ardulink)",
     "architecture": "ch32v003",
     "category": "Contributed",
     "archivePrefix": "ch32v003-ardulink",
@@ -20,7 +20,8 @@
     },
     "boards": [
       { "name": "CH32V003F4 (TSSOP20 / QFN20)" },
-      { "name": "CH32V003J4M6 (SOP8)" }
+      { "name": "CH32V003J4M6 (SOP8)" },
+      { "name": "CH32V006F8 (QFN20 / TSSOP20)" }
     ],
     "externalToolsDependencies": [
       { "packager": "arduino", "name": "avrdude", "version": "6.3.0-arduino17" }

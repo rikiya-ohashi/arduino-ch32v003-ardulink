@@ -3,17 +3,23 @@
 # 事前に ardulink-ch32:ch32v003 コアがインストールされていること。
 #
 #   usage: scripts/compile_examples.sh [arduino-cli のパス]
+#   PACKAGER=<名前> で FQBN のパッケージャ部分を変えられる
+#   (スケッチブックの hardware/ に置いた開発中のコピーを試すとき用)
 . "$(dirname "$0")/lib.sh"
 
 CLI="${1:-arduino-cli}"
+P="${PACKAGER:-ardulink-ch32}:ch32v003"
 FQBNS=(
-  "ardulink-ch32:ch32v003:ch32v003f4"
-  "ardulink-ch32:ch32v003:ch32v003j4"
+  "$P:ch32v003f4"
+  "$P:ch32v003j4"
+  "$P:ch32v006f8"
 )
 # クロック / 最適化メニューの組み合わせも 1 つずつ確認
 EXTRA_FQBNS=(
-  "ardulink-ch32:ch32v003:ch32v003f4:clock=24hsi,opt=o2"
-  "ardulink-ch32:ch32v003:ch32v003f4:clock=48hse"
+  "$P:ch32v003f4:clock=24hsi,opt=o2"
+  "$P:ch32v003f4:clock=48hse"
+  "$P:ch32v006f8:clock=24hsi,opt=o2"
+  "$P:ch32v006f8:clock=48hse"
 )
 
 mapfile -t SKETCHES < <(find "$ROOT_DIR/platform/libraries" -path '*/examples/*' -name '*.ino' -exec dirname {} \; | sort -u)

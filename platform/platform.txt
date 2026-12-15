@@ -1,8 +1,9 @@
 # =============================================================================
-#  CH32V003 Arduino platform  -  Ardulink edition
+#  CH32V003 / CH32V006 Arduino platform  -  Ardulink edition
 #
 #  Arduino Uno R3 / Nano を SWIO ライター (Ardulink) として使い、
-#  WCH-Link なしで CH32V003 にワンクリック書き込みするためのプラットフォーム。
+#  WCH-Link なしで CH32V003 / CH32V006 にワンクリック書き込みするためのプラットフォーム。
+#  (アーキテクチャ ID は互換性のため ch32v003 のまま)
 #
 #  仕様     : https://arduino.github.io/arduino-cli/latest/platform-specification/
 #  コンパイラ: xPack riscv-none-elf-gcc            (tool: riscv-none-elf-gcc)
@@ -11,8 +12,8 @@
 #  Ardulink ファーム書き込み: avrdude               (tool: arduino:avrdude)
 # =============================================================================
 
-name=CH32V003 (Ardulink)
-version=0.1.0
+name=CH32V003 / CH32V006 (Ardulink)
+version=0.2.0
 
 # -----------------------------------------------------------------------------
 # Toolchain
@@ -36,13 +37,18 @@ compiler.warning_flags.all=-Wall -Wextra
 # boards.txt 側で上書きされる既定値
 build.march=rv32ec
 build.mabi=ilp32e
+build.multilib_dir=rv32ec/ilp32e
 build.f_cpu=48000000
 build.optimization_flags=-Os
 build.clock_flags=
 build.mcu_defines=-DCH32V003=1
 build.extra_flags=
+# ch32fun.ld のメモリ配置選択 (ch32fun.mk の TARGET_MCU / TARGET_MCU_LD と同じ値)
+build.ld_mcu=CH32V003
+build.ld_index=0
 
-# ch32fun.mk と同じ基本フラグ (rv32ec / ilp32e は xPack 14.2.0-3 以降の multilib に含まれる)
+# ch32fun.mk と同じ基本フラグ (rv32ec / ilp32e は xPack 14.2.0-3 以降の multilib に含まれる。
+# CH32V006 の rv32ec_zmmul も同じ rv32ec/ilp32e のライブラリが選ばれる)
 compiler.arch_flags=-march={build.march} -mabi={build.mabi}
 compiler.common_flags={compiler.arch_flags} --specs=nano.specs -g -ffunction-sections -fdata-sections -fno-common -fmessage-length=0 -msmall-data-limit=8 -fno-tree-loop-distribute-patterns -MMD
 compiler.defines=-DF_CPU={build.f_cpu}L -DARDUINO={runtime.ide.version} -DARDUINO_{build.board} -DARDUINO_ARCH_{build.arch} {build.mcu_defines} {build.clock_flags} {build.extra_flags}
@@ -53,7 +59,7 @@ compiler.includes="-I{build.core.path}/ch32fun"
 #   "<tool>/bin/../lib/gcc/riscv-none-elf/14.2.0/../../../../riscv-none-elf/include/c++/14.2.0/riscv-none-elf/rv32ec/ilp32e/..."
 #   という正規化されていない長いパスで開くため、ユーザー名が長いと 260 文字を超えて見つからなくなる。
 #   同じディレクトリを短いパスで先に検索させる。コンパイラのバージョンを変えたら 14.2.0 も変えること。
-compiler.cpp.multilib_include="-isystem{runtime.tools.riscv-none-elf-gcc.path}/riscv-none-elf/include/c++/14.2.0/riscv-none-elf/{build.march}/{build.mabi}"
+compiler.cpp.multilib_include="-isystem{runtime.tools.riscv-none-elf-gcc.path}/riscv-none-elf/include/c++/14.2.0/riscv-none-elf/{build.multilib_dir}"
 
 compiler.c.flags=-c {compiler.common_flags} {build.optimization_flags} {compiler.warning_flags} -std=gnu11
 compiler.cpp.flags=-c {compiler.common_flags} {build.optimization_flags} {compiler.warning_flags} -std=gnu++17 {compiler.cpp.multilib_include} -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit
@@ -80,9 +86,9 @@ recipe.S.o.pattern="{compiler.path}{compiler.S.cmd}" {compiler.S.flags} {compile
 recipe.ar.pattern="{compiler.path}{compiler.ar.cmd}" {compiler.ar.flags} {compiler.ar.extra_flags} "{archive_file_path}" "{object_file}"
 
 # ch32fun.ld を ch32fun.mk と同じ定義でプリプロセスしてリンカスクリプトを生成する
-recipe.hooks.linking.prelink.1.pattern="{compiler.path}{compiler.c.cmd}" -E -P -x c -DTARGET_MCU=CH32V003 -DMCU_PACKAGE=1 -DTARGET_MCU_LD=0 -DTARGET_MCU_MEMORY_SPLIT= "{build.core.path}/ch32fun/ch32fun.ld" -o "{build.path}/ch32v003.ld"
+recipe.hooks.linking.prelink.1.pattern="{compiler.path}{compiler.c.cmd}" -E -P -x c -DTARGET_MCU={build.ld_mcu} -DMCU_PACKAGE=1 -DTARGET_MCU_LD={build.ld_index} -DTARGET_MCU_MEMORY_SPLIT= "{build.core.path}/ch32fun/ch32fun.ld" -o "{build.path}/ch32fun_gen.ld"
 
-recipe.c.combine.pattern="{compiler.path}{compiler.c.elf.cmd}" {compiler.c.elf.flags} {build.optimization_flags} {compiler.c.elf.extra_flags} "-T{build.path}/ch32v003.ld" "-Wl,-Map,{build.path}/{build.project_name}.map" -o "{build.path}/{build.project_name}.elf" -Wl,--start-group {object_files} "{archive_file_path}" {compiler.libraries.ldflags} -lc -lm -lgcc -Wl,--end-group
+recipe.c.combine.pattern="{compiler.path}{compiler.c.elf.cmd}" {compiler.c.elf.flags} {build.optimization_flags} {compiler.c.elf.extra_flags} "-T{build.path}/ch32fun_gen.ld" "-Wl,-Map,{build.path}/{build.project_name}.map" -o "{build.path}/{build.project_name}.elf" -Wl,--start-group {object_files} "{archive_file_path}" {compiler.libraries.ldflags} -lc -lm -lgcc -Wl,--end-group
 
 recipe.objcopy.bin.pattern="{compiler.path}{compiler.objcopy.cmd}" -O binary "{build.path}/{build.project_name}.elf" "{build.path}/{build.project_name}.bin"
 recipe.objcopy.hex.pattern="{compiler.path}{compiler.objcopy.cmd}" -O ihex "{build.path}/{build.project_name}.elf" "{build.path}/{build.project_name}.hex"

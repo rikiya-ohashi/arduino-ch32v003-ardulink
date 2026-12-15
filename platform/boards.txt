@@ -1,8 +1,9 @@
 # =============================================================================
-#  CH32V003 boards  (Ardulink edition)
+#  CH32V003 / CH32V006 boards  (Ardulink edition)
 #
+#  CH32V003: Flash 16 KB / SRAM 2 KB, RV32EC (QingKe V2A), 内部 RC 24 MHz
+#  CH32V006: Flash 62 KB / SRAM 8 KB, RV32EC + Zmmul (QingKe V2C), 内部 RC 24 MHz
 #  共通:
-#    Flash 16 KB / SRAM 2 KB, RV32EC (QingKe V2A), 内部 RC 24 MHz
 #    書き込み = Ardulink (Arduino Uno / Nano) 経由の minichlink
 #    ポート   = Ardulink を書き込んだ Uno / Nano のシリアルポートを選択
 # =============================================================================
@@ -93,3 +94,52 @@ ch32v003j4.menu.opt.o2=Fast (-O2)
 ch32v003j4.menu.opt.o2.build.optimization_flags=-O2
 ch32v003j4.menu.opt.og=Debug (-Og)
 ch32v003j4.menu.opt.og.build.optimization_flags=-Og
+
+##############################################################################
+# CH32V006F8  (F8U6: QFN20 / F8P6: TSSOP20)
+#   ch32fun では CH32V002/4/5/6/7 を "CH32V00x" として扱い、
+#   レジスタ定義は ch32x00xhw.h、メモリ配置は ch32fun.ld の TARGET_MCU_LD=7 を使う。
+#   乗算命令 (Zmmul) があるので -march=rv32ec_zmmul (ライブラリは rv32ec/ilp32e)。
+##############################################################################
+ch32v006f8.name=CH32V006F8 (QFN20 / TSSOP20)
+
+ch32v006f8.build.core=ch32v003
+ch32v006f8.build.variant=ch32v006f8
+ch32v006f8.build.board=CH32V006F8
+ch32v006f8.build.march=rv32ec_zmmul
+ch32v006f8.build.mabi=ilp32e
+ch32v006f8.build.multilib_dir=rv32ec/ilp32e
+ch32v006f8.build.mcu_defines=-DCH32V006=1 -DCH32V00x=1
+ch32v006f8.build.ld_mcu=CH32V006
+ch32v006f8.build.ld_index=7
+ch32v006f8.build.extra_flags=
+
+ch32v006f8.upload.tool=minichlink
+ch32v006f8.upload.tool.default=minichlink
+ch32v006f8.upload.protocol=ardulink
+ch32v006f8.upload.maximum_size=63488
+ch32v006f8.upload.maximum_data_size=8192
+ch32v006f8.upload.use_1200bps_touch=false
+ch32v006f8.upload.wait_for_upload_port=false
+
+ch32v006f8.program.tool=minichlink
+ch32v006f8.program.tool.default=minichlink
+ch32v006f8.bootloader.tool=minichlink
+ch32v006f8.bootloader.tool.default=minichlink
+
+ch32v006f8.menu.clock.48hsi=48 MHz (internal HSI + PLL)
+ch32v006f8.menu.clock.48hsi.build.f_cpu=48000000
+ch32v006f8.menu.clock.48hsi.build.clock_flags=-DFUNCONF_USE_HSI=1 -DFUNCONF_USE_HSE=0 -DFUNCONF_USE_PLL=1 -DFUNCONF_SYSTEM_CORE_CLOCK=48000000
+ch32v006f8.menu.clock.24hsi=24 MHz (internal HSI, no PLL)
+ch32v006f8.menu.clock.24hsi.build.f_cpu=24000000
+ch32v006f8.menu.clock.24hsi.build.clock_flags=-DFUNCONF_USE_HSI=1 -DFUNCONF_USE_HSE=0 -DFUNCONF_USE_PLL=0 -DFUNCONF_SYSTEM_CORE_CLOCK=24000000
+ch32v006f8.menu.clock.48hse=48 MHz (external 24 MHz crystal on PA1/PA2 + PLL)
+ch32v006f8.menu.clock.48hse.build.f_cpu=48000000
+ch32v006f8.menu.clock.48hse.build.clock_flags=-DFUNCONF_USE_HSI=0 -DFUNCONF_USE_HSE=1 -DFUNCONF_USE_PLL=1 -DFUNCONF_SYSTEM_CORE_CLOCK=48000000
+
+ch32v006f8.menu.opt.os=Smallest (-Os, default)
+ch32v006f8.menu.opt.os.build.optimization_flags=-Os
+ch32v006f8.menu.opt.o2=Fast (-O2)
+ch32v006f8.menu.opt.o2.build.optimization_flags=-O2
+ch32v006f8.menu.opt.og=Debug (-Og)
+ch32v006f8.menu.opt.og.build.optimization_flags=-Og

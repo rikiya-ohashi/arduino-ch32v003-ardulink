@@ -96,8 +96,12 @@ bash scripts/fetch_ch32fun.sh
 bash scripts/build_ardulink_fw.sh
 
 # 3. スケッチブックにリンク (Linux / macOS の例)
-mkdir -p ~/Arduino/hardware/ardulink-ch32
-ln -s "$PWD/platform" ~/Arduino/hardware/ardulink-ch32/ch32v003
+#    ボードマネージャで入れたリリース版と区別するため、ベンダー名は別にしておく
+mkdir -p ~/Arduino/hardware/ardulinkdev
+ln -s "$PWD/platform" ~/Arduino/hardware/ardulinkdev/ch32v003
+
+# 4. 全サンプルを全ボードでコンパイル
+PACKAGER=ardulinkdev bash scripts/compile_examples.sh
 ```
 
 この方法ではコンパイラと minichlink は自動で入らないので、先にボードマネージャから
@@ -116,14 +120,29 @@ python3 scripts/gen_index.py --version 0.1.0-local --base-url http://127.0.0.1:8
 (`gen_index.py` は必須ホストの minichlink がすべてそろっていないとエラーになります。
 ローカル確認で一部だけ試すときは `index-config.json` の `optionalHosts` に一時的に追加してください)
 
+## 対応チップを増やすとき
+
+チップごとの違いは次の場所に集めています。
+
+| 場所 | 内容 |
+|---|---|
+| `boards.txt` | `build.march` / `build.multilib_dir` (GCC の multilib)、`build.mcu_defines` (ch32fun の `CH32V003` / `CH32V006` + `CH32V00x`)、`build.ld_mcu` / `build.ld_index` (ch32fun.mk の `TARGET_MCU` / `TARGET_MCU_LD`)、`upload.maximum_size` / `maximum_data_size` |
+| `cores/ch32v003/wiring_private.h` | タイマーの型、APB1 リセットレジスタ名、ADC 分解能などのレジスタ定義の差 (`CH32V00x` で切り替え) |
+| `variants/<名前>/pins_arduino.h` | ピン名、アナログ入力、PWM ピン、Serial / Wire / SPI の既定ピン |
+
+ch32fun.mk の該当 MCU のブロック (`-march`、`TARGET_MCU_LD`、`-D` 定義) と
+`ch32fun.h` が読み込むレジスタ定義ヘッダ (V003 = `ch32v003hw.h`、V002–V007 = `ch32x00xhw.h`)
+を確認し、コンパイル後に ELF のベクタテーブル (SysTick / USART1 / EXTI7_0 がコアのハンドラを
+指していること) とメモリ配置 (`.map` の FLASH / RAM) を確認してください。
+
 ## 実機テストのチェックリスト
 
 リリース前に、少なくとも 1 つの OS で次を確認してください。
 
 - [ ] ボードマネージャからインストールできる
 - [ ] Uno R3 に「ブートローダを書き込む」で Ardulink ファームを書き込める (Nano でも)
-- [ ] Blink を → ボタンで書き込めて LED が点滅する (F4 / J4M6)
+- [ ] Blink を → ボタンで書き込めて LED が点滅する (F4 / J4M6 / V006F8)
 - [ ] SerialHello が USB-シリアル変換器で読める (48 MHz / 24 MHz の両方)
-- [ ] Fade・ButtonInterrupt・AnalogReadSerial が動く
+- [ ] Fade・ButtonInterrupt・AnalogReadSerial が動く (V006F8 は `analogReadResolution(12)` で 0–4095)
 - [ ] I2CScanner でデバイスが見つかる
 - [ ] Ardulink 書き込み装置選択時の「ブートローダを書き込む」(チップ全消去) が動く

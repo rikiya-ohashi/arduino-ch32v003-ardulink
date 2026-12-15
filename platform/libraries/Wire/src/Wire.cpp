@@ -35,8 +35,7 @@ TwoWire Wire;
 
 void TwoWire::hwInit(void)
 {
-    RCC->APB1PRSTR |= CH32_RCC_APB1_I2C1;
-    RCC->APB1PRSTR &= ~CH32_RCC_APB1_I2C1;
+    ch32_rcc_apb1_reset(CH32_RCC_APB1_I2C1);
 
     I2C1->CTLR1 = 0;
     I2C1->CTLR2 = (uint16_t)((F_CPU / 1000000UL) & 0x3Fu); /* FREQ = PCLK[MHz] */
